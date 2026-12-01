@@ -23,8 +23,6 @@ internal sealed partial class MainForm : Form
 
         Icon = LoadAppIcon(Size.Empty);
         trayIcon.Icon = LoadAppIcon(SystemInformation.SmallIconSize);
-        int iconSize = LogicalToDeviceUnits(16);
-        imgIcons.ImageSize = new Size(iconSize, iconSize);
 
         // 設定値を画面へ反映（反映中の変更イベントは無視）
         _loading = true;
@@ -103,7 +101,7 @@ internal sealed partial class MainForm : Form
     }
 
     // ---- 履歴 ----
-    // 先頭は最新の保存内容、以降は履歴（新しい順）。選択した配置のウインドウ一覧を右に表示する。
+    // 先頭は最新の保存内容、以降は履歴（新しい順）。選択した配置を保存したときのタスクバーを下に表示する。
 
     sealed record HistoryEntry(string File, LayoutData Data, bool Latest)
     {
@@ -128,14 +126,66 @@ internal sealed partial class MainForm : Form
         int idx = entries.FindIndex(e => e.File == selected);
         lstHistory.SelectedIndex = idx >= 0 ? idx : (entries.Count > 0 ? 0 : -1);
         lstHistory.EndUpdate();
-        if (entries.Count == 0) ShowWindows(null);
-        btnRestoreHistory.Enabled = lstHistory.SelectedItem != null;
+        lstHistory_SelectedIndexChanged(lstHistory, EventArgs.Empty);
     }
 
     void lstHistory_SelectedIndexChanged(object? sender, EventArgs e)
     {
         btnRestoreHistory.Enabled = lstHistory.SelectedItem != null;
-        ShowWindows((lstHistory.SelectedItem as HistoryEntry)?.Data);
+        ShowTaskbar((lstHistory.SelectedItem as HistoryEntry)?.File);
+    }
+
+    // ---- タスクバーのスクリーンショット ----
+
+    string? _shownShot;          // 表示中の画像ファイル
+    DateTime _shownShotTime;     // その更新日時（最新の配置は同じファイル名のまま書き換わる）
+
+    /// <summary>保存ファイルに対応するタスクバーのスクリーンショットを表示する</summary>
+    void ShowTaskbar(string? file)
+    {
+        var png = file == null ? null : LayoutManager.ScreenshotPath(file);
+        var time = png != null && File.Exists(png) ? File.GetLastWriteTime(png) : DateTime.MinValue;
+        if (png == _shownShot && time == _shownShotTime) return;
+        _shownShot = png;
+        _shownShotTime = time;
+
+        Image? image = null;
+        if (time != DateTime.MinValue)
+        {
+            // FromFile はファイルをロックし続けるため、メモリーへ読み込んで複製する
+            try
+            {
+                using var ms = new MemoryStream(File.ReadAllBytes(png!));
+                using var loaded = Image.FromStream(ms);
+                image = new Bitmap(loaded);
+            }
+            catch { }
+        }
+        var old = picTaskbar.Image;
+        picTaskbar.Image = image;
+        old?.Dispose();
+        tipMain.SetToolTip(picTaskbar, image != null ? "保存時のタスクバー（ダブルクリックで原寸表示）" : "この配置にはタスクバーの画像がありません");
+        FitTaskbarHeight();
+    }
+
+    /// <summary>画像の縦横比に合わせてプレビュー欄の高さを決める（幅いっぱいに表示）</summary>
+    void FitTaskbarHeight()
+    {
+        int h = picTaskbar.Image is { } img && img.Width > 0
+            ? picTaskbar.Width * img.Height / img.Width
+            : LogicalToDeviceUnits(24);
+        h = Math.Clamp(h, LogicalToDeviceUnits(24), LogicalToDeviceUnits(200));
+        int frame = grpPreview.Height - picTaskbar.Height;   // グループボックスの枠と見出しの分
+        if (picTaskbar.Height != h) grpPreview.Height = h + frame;
+    }
+
+    void picTaskbar_SizeChanged(object? sender, EventArgs e) => FitTaskbarHeight();
+
+    void picTaskbar_DoubleClick(object? sender, EventArgs e)
+    {
+        if (_shownShot == null || picTaskbar.Image == null) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_shownShot) { UseShellExecute = true }); }
+        catch (Exception ex) { AppendLog("画像を開けませんでした: " + ex.Message); }
     }
 
     void btnRestoreHistory_Click(object? sender, EventArgs e)
@@ -262,58 +312,12 @@ internal sealed partial class MainForm : Form
         RefreshHistory();
     }
 
-    /// <summary>保存済みのウインドウ一覧を表示する</summary>
-    void ShowWindows(LayoutData? data)
-    {
-        grpWindows.Text = data == null ? "保存済みのウインドウ" : $"保存済みのウインドウ（{data.Saved:yyyy/MM/dd HH:mm:ss}）";
-        var screens = Screen.AllScreens;
-        lvWindows.BeginUpdate();
-        lvWindows.Items.Clear();
-        foreach (var w in data?.Windows ?? [])
-        {
-            var rect = Rectangle.FromLTRB(w.Left, w.Top, w.Right, w.Bottom);
-            int idx = Array.IndexOf(screens, Screen.FromRectangle(rect)) + 1;
-            var state = w.ShowCmd switch { 2 => "最小化", 3 => "最大化", _ => "通常" };
-            lvWindows.Items.Add(new ListViewItem([
-                w.Process, w.Title, state, $"{w.Left}, {w.Top}", $"{rect.Width} x {rect.Height}", $"#{idx}",
-            ], IconKey(w)));
-        }
-        lvWindows.EndUpdate();
-    }
-
     /// <summary>埋め込みリソースの app.ico を読み込む（size が空なら全サイズ入り）</summary>
     static Icon LoadAppIcon(Size size)
     {
         using var s = typeof(MainForm).Assembly.GetManifestResourceStream("MonitorRecall.app.ico");
         if (s == null) return SystemIcons.Application;
         return size.IsEmpty ? new Icon(s) : new Icon(s, size);
-    }
-
-    /// <summary>実行ファイルのアイコンを ImageList に登録し、そのキーを返す</summary>
-    readonly Dictionary<string, string> _exeByProcess = new();
-
-    string IconKey(WindowInfo w)
-    {
-        var exe = w.ExePath;
-        if (string.IsNullOrEmpty(exe))   // 旧形式の保存データ: 起動中の同名プロセスから探す（全プロセス列挙は重いので結果を覚えておく）
-        {
-            if (!_exeByProcess.TryGetValue(w.Process, out exe))
-            {
-                var pr = System.Diagnostics.Process.GetProcessesByName(w.Process).FirstOrDefault();
-                exe = "";
-                if (pr != null) using (pr) exe = Native.ProcessPath((uint)pr.Id);
-                _exeByProcess[w.Process] = exe;
-            }
-        }
-        var key = string.IsNullOrEmpty(exe) ? "*" : exe.ToLowerInvariant();
-        if (imgIcons.Images.ContainsKey(key)) return key;
-
-        Icon? icon = null;
-        try { if (File.Exists(exe)) icon = Icon.ExtractAssociatedIcon(exe); } catch { }
-        icon ??= SystemIcons.Application;
-        using (var sized = new Icon(icon, imgIcons.ImageSize))
-            imgIcons.Images.Add(key, sized.ToBitmap());
-        return key;
     }
 
     void AppendLog(string msg)

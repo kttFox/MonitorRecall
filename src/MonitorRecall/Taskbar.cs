@@ -55,6 +55,48 @@ internal static class Taskbar
         return order;
     }
 
+    /// <summary>
+    /// 全タスクバー（メイン＋セカンダリ）を撮影し、モニターの左上から順に縦へ並べた 1 枚の画像にする。
+    /// 自動的に隠す設定で画面外に出ている部分は写らない。1 本も撮れなければ null
+    /// </summary>
+    public static Bitmap? Screenshot()
+    {
+        var rects = new List<Rectangle>();
+        Native.EnumWindows((h, _) =>
+        {
+            var cls = Native.ClassName(h);
+            if ((cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd") && Native.IsWindowVisible(h) &&
+                Native.GetWindowRect(h, out var r))
+            {
+                var rect = Rectangle.Intersect(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom), SystemInformation.VirtualScreen);
+                if (rect.Width > 0 && rect.Height > 0) rects.Add(rect);
+            }
+            return true;
+        }, IntPtr.Zero);
+        if (rects.Count == 0) return null;
+
+        const int gap = 4;
+        rects = rects.OrderBy(r => r.Left).ThenBy(r => r.Top).ToList();
+        var bmp = new Bitmap(rects.Max(r => r.Width), rects.Sum(r => r.Height) + gap * (rects.Count - 1));
+        try
+        {
+            using var g = Graphics.FromImage(bmp);
+            g.Clear(Color.Transparent);
+            int y = 0;
+            foreach (var r in rects)
+            {
+                g.CopyFromScreen(r.Location, new Point(0, y), r.Size);
+                y += r.Height + gap;
+            }
+            return bmp;
+        }
+        catch
+        {
+            bmp.Dispose();   // ロック画面中などで画面を取得できない
+            return null;
+        }
+    }
+
     /// <summary>指定順にタスクバーへ登録し直す（登録し直したボタンは末尾に並ぶ）</summary>
     public static void Reorder(IList<IntPtr> handles)
     {

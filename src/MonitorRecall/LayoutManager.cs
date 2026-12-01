@@ -131,7 +131,16 @@ public static class LayoutManager
             .SequenceEqual(ordered.OrderBy(p => p.now.TaskbarOrder).Select(p => p.now.Handle));
     }
 
-    static void AddHistory(string path, LayoutData data)
+    /// <summary>保存ファイルに対応するタスクバーのスクリーンショット</summary>
+    public static string ScreenshotPath(string path) => Path.ChangeExtension(path, ".png");
+
+    static void DeleteWithScreenshot(string path)
+    {
+        try { File.Delete(path); } catch { }
+        try { File.Delete(ScreenshotPath(path)); } catch { }
+    }
+
+    static void AddHistory(string path, LayoutData data, Bitmap? screenshot)
     {
         var dir = HistoryDir(path);
         Directory.CreateDirectory(dir);
@@ -139,10 +148,25 @@ public static class LayoutManager
         // その前の履歴（並べ替える前の配置）は残る
         var latest = HistoryFiles(path).FirstOrDefault();
         if (latest != null && DateTime.Now - File.GetLastWriteTime(latest) < HistoryMergeWindow)
-            try { File.Delete(latest); } catch { }
-        WriteCore(Path.Combine(dir, $"{data.Saved:yyyyMMdd-HHmmss-fff}.json"), data);
+            DeleteWithScreenshot(latest);
+        var file = Path.Combine(dir, $"{data.Saved:yyyyMMdd-HHmmss-fff}.json");
+        WriteCore(file, data);
+        WriteScreenshot(file, screenshot);
         foreach (var old in HistoryFiles(path).Skip(HistoryLimit))
-            try { File.Delete(old); } catch { }
+            DeleteWithScreenshot(old);
+    }
+
+    static void WriteScreenshot(string path, Bitmap? screenshot)
+    {
+        var png = ScreenshotPath(path);
+        try
+        {
+            if (screenshot == null) { File.Delete(png); return; }
+            var tmp = png + ".tmp";
+            screenshot.Save(tmp, System.Drawing.Imaging.ImageFormat.Png);
+            File.Move(tmp, png, overwrite: true);
+        }
+        catch { }
     }
 
     /// <param name="canCommit">書き込み直前に評価し、false なら保存を破棄する（収集中にモニター構成が変わった場合など）</param>
@@ -173,19 +197,26 @@ public static class LayoutManager
         var data = new LayoutData(DateTime.Now, signature, windows);
         // 配置に変更がなければ書き込まない（履歴も増やさない）
         if (prev != null && SamePlacement(prev, data)) return new(prev, false);
+        // 履歴で見比べられるよう、保存時のタスクバーを撮っておく
+        using var screenshot = Taskbar.Screenshot();
         lock (FileLock)
         {
             WriteCore(path, data);
+            WriteScreenshot(path, screenshot);
             // 履歴はウインドウの移動などがあったときだけ残す（開閉・最小化・タスクバーの番号ずれでは増やさない）
             if (prev == null || Rearranged(prev, data))
-                try { AddHistory(path, data); } catch { }
+                try { AddHistory(path, data, screenshot); } catch { }
         }
         return new(data, true);
     }
 
     public static void Write(string path, LayoutData data)
     {
-        lock (FileLock) WriteCore(path, data);
+        lock (FileLock)
+        {
+            WriteCore(path, data);
+            WriteScreenshot(path, null);   // 外部から取り込んだ配置にはスクリーンショットがない
+        }
     }
 
     static void WriteCore(string path, LayoutData data)

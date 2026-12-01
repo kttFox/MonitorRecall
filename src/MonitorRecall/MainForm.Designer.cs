@@ -35,10 +35,13 @@
 			this.mnuFileSep = new ToolStripSeparator();
 			this.mnuFileExit = new ToolStripMenuItem();
 			this.pnlRoot = new Panel();
-			this.splitWindows = new SplitContainer();
+			this.pnlTop = new Panel();
+			this.pnlTopRight = new Panel();
+			this.grpPreview = new GroupBox();
 			this.splitMain = new SplitContainer();
 			this.grpHistory = new GroupBox();
 			this.lstHistory = new ListBox();
+			this.picTaskbar = new PictureBox();
 			this.btnRestoreHistory = new Button();
 			this.grpLog = new GroupBox();
 			this.txtLog = new TextBox();
@@ -61,15 +64,7 @@
 			this.lblMonitor = new Label();
 			this.lblSavedCaption = new Label();
 			this.lblSaved = new Label();
-			this.grpWindows = new GroupBox();
-			this.lvWindows = new ListView();
-			this.colProcess = new ColumnHeader();
-			this.colTitle = new ColumnHeader();
-			this.colState = new ColumnHeader();
-			this.colPosition = new ColumnHeader();
-			this.colSize = new ColumnHeader();
-			this.colMonitor = new ColumnHeader();
-			this.imgIcons = new ImageList( this.components );
+			this.tipMain = new ToolTip( this.components );
 			this.trayIcon = new NotifyIcon( this.components );
 			this.trayMenu = new ContextMenuStrip( this.components );
 			this.mnuShow = new ToolStripMenuItem();
@@ -82,15 +77,15 @@
 			this.dlgImport = new OpenFileDialog();
 			this.menuMain.SuspendLayout();
 			this.pnlRoot.SuspendLayout();
-			( (System.ComponentModel.ISupportInitialize)this.splitWindows ).BeginInit();
-			this.splitWindows.Panel1.SuspendLayout();
-			this.splitWindows.Panel2.SuspendLayout();
-			this.splitWindows.SuspendLayout();
+			this.pnlTop.SuspendLayout();
+			this.pnlTopRight.SuspendLayout();
+			this.grpPreview.SuspendLayout();
 			( (System.ComponentModel.ISupportInitialize)this.splitMain ).BeginInit();
 			this.splitMain.Panel1.SuspendLayout();
 			this.splitMain.Panel2.SuspendLayout();
 			this.splitMain.SuspendLayout();
 			this.grpHistory.SuspendLayout();
+			( (System.ComponentModel.ISupportInitialize)this.picTaskbar ).BeginInit();
 			this.grpLog.SuspendLayout();
 			this.grpOptions.SuspendLayout();
 			this.flpOptions.SuspendLayout();
@@ -98,7 +93,6 @@
 			( (System.ComponentModel.ISupportInitialize)this.numDelay ).BeginInit();
 			this.flpButtons.SuspendLayout();
 			this.grpStatus.SuspendLayout();
-			this.grpWindows.SuspendLayout();
 			this.trayMenu.SuspendLayout();
 			this.SuspendLayout();
 			// 
@@ -107,7 +101,7 @@
 			this.menuMain.Items.AddRange( new ToolStripItem[] { this.mnuFile } );
 			this.menuMain.Location = new Point( 0, 0 );
 			this.menuMain.Name = "menuMain";
-			this.menuMain.Size = new Size( 820, 24 );
+			this.menuMain.Size = new Size( 1280, 24 );
 			this.menuMain.TabIndex = 1;
 			// 
 			// mnuFile
@@ -145,41 +139,53 @@
 			// 
 			// pnlRoot
 			// 
-			this.pnlRoot.Controls.Add( this.splitWindows );
+			this.pnlRoot.Controls.Add( this.splitMain );
+			this.pnlRoot.Controls.Add( this.grpPreview );
+			this.pnlRoot.Controls.Add( this.pnlTop );
 			this.pnlRoot.Dock = DockStyle.Fill;
 			this.pnlRoot.Location = new Point( 0, 24 );
 			this.pnlRoot.Name = "pnlRoot";
 			this.pnlRoot.Padding = new Padding( 8 );
-			this.pnlRoot.Size = new Size( 820, 560 );
+			this.pnlRoot.Size = new Size( 1280, 596 );
 			this.pnlRoot.TabIndex = 0;
 			// 
-			// splitWindows
+			// pnlTop
 			// 
-			this.splitWindows.Dock = DockStyle.Fill;
-			this.splitWindows.FixedPanel = FixedPanel.Panel1;
-			this.splitWindows.Location = new Point( 8, 8 );
-			this.splitWindows.Name = "splitWindows";
+			this.pnlTop.Controls.Add( this.pnlTopRight );
+			this.pnlTop.Controls.Add( this.grpStatus );
+			this.pnlTop.Dock = DockStyle.Top;
+			this.pnlTop.Location = new Point( 8, 8 );
+			this.pnlTop.Name = "pnlTop";
+			this.pnlTop.Size = new Size( 1264, 100 );
+			this.pnlTop.TabIndex = 0;
 			// 
-			// splitWindows.Panel1
+			// pnlTopRight
 			// 
-			this.splitWindows.Panel1.Controls.Add( this.splitMain );
-			this.splitWindows.Panel1.Controls.Add( this.grpOptions );
-			this.splitWindows.Panel1.Controls.Add( this.flpButtons );
-			this.splitWindows.Panel1.Controls.Add( this.grpStatus );
+			this.pnlTopRight.Controls.Add( this.grpOptions );
+			this.pnlTopRight.Controls.Add( this.flpButtons );
+			this.pnlTopRight.Dock = DockStyle.Fill;
+			this.pnlTopRight.Location = new Point( 380, 0 );
+			this.pnlTopRight.Name = "pnlTopRight";
+			this.pnlTopRight.Padding = new Padding( 8, 0, 0, 0 );
+			this.pnlTopRight.Size = new Size( 884, 100 );
+			this.pnlTopRight.TabIndex = 1;
 			// 
-			// splitWindows.Panel2
+			// grpPreview
 			// 
-			this.splitWindows.Panel2.Controls.Add( this.grpWindows );
-			this.splitWindows.Size = new Size( 804, 544 );
-			this.splitWindows.SplitterDistance = 420;
-			this.splitWindows.TabIndex = 0;
+			this.grpPreview.Controls.Add( this.picTaskbar );
+			this.grpPreview.Dock = DockStyle.Bottom;
+			this.grpPreview.Location = new Point( 8, 498 );
+			this.grpPreview.Name = "grpPreview";
+			this.grpPreview.Size = new Size( 1264, 90 );
+			this.grpPreview.TabIndex = 2;
+			this.grpPreview.TabStop = false;
+			this.grpPreview.Text = "選択した配置のタスクバー";
 			// 
 			// splitMain
 			// 
 			this.splitMain.Dock = DockStyle.Fill;
-			this.splitMain.Location = new Point( 0, 223 );
+			this.splitMain.Location = new Point( 8, 108 );
 			this.splitMain.Name = "splitMain";
-			this.splitMain.Orientation = Orientation.Horizontal;
 			// 
 			// splitMain.Panel1
 			// 
@@ -188,9 +194,9 @@
 			// splitMain.Panel2
 			// 
 			this.splitMain.Panel2.Controls.Add( this.grpLog );
-			this.splitMain.Size = new Size( 420, 321 );
-			this.splitMain.SplitterDistance = 198;
-			this.splitMain.TabIndex = 0;
+			this.splitMain.Size = new Size( 1264, 390 );
+			this.splitMain.SplitterDistance = 620;
+			this.splitMain.TabIndex = 1;
 			// 
 			// grpHistory
 			// 
@@ -199,7 +205,7 @@
 			this.grpHistory.Dock = DockStyle.Fill;
 			this.grpHistory.Location = new Point( 0, 0 );
 			this.grpHistory.Name = "grpHistory";
-			this.grpHistory.Size = new Size( 420, 198 );
+			this.grpHistory.Size = new Size( 620, 390 );
 			this.grpHistory.TabIndex = 0;
 			this.grpHistory.TabStop = false;
 			this.grpHistory.Text = "履歴";
@@ -210,17 +216,32 @@
 			this.lstHistory.IntegralHeight = false;
 			this.lstHistory.Location = new Point( 3, 19 );
 			this.lstHistory.Name = "lstHistory";
-			this.lstHistory.Size = new Size( 414, 147 );
+			this.lstHistory.Size = new Size( 614, 339 );
 			this.lstHistory.TabIndex = 0;
 			this.lstHistory.SelectedIndexChanged +=  this.lstHistory_SelectedIndexChanged ;
 			this.lstHistory.DoubleClick +=  this.btnRestoreHistory_Click ;
 			// 
+			// picTaskbar
+			// 
+			this.picTaskbar.BackColor = SystemColors.ControlDark;
+			this.picTaskbar.Cursor = Cursors.Hand;
+			this.picTaskbar.Dock = DockStyle.Fill;
+			this.picTaskbar.Location = new Point( 3, 19 );
+			this.picTaskbar.Name = "picTaskbar";
+			this.picTaskbar.Size = new Size( 1258, 68 );
+			this.picTaskbar.SizeMode = PictureBoxSizeMode.Zoom;
+			this.picTaskbar.TabIndex = 0;
+			this.picTaskbar.TabStop = false;
+			this.tipMain.SetToolTip( this.picTaskbar, "保存時のタスクバー（ダブルクリックで原寸表示）" );
+			this.picTaskbar.SizeChanged +=  this.picTaskbar_SizeChanged ;
+			this.picTaskbar.DoubleClick +=  this.picTaskbar_DoubleClick ;
+			// 
 			// btnRestoreHistory
 			// 
 			this.btnRestoreHistory.Dock = DockStyle.Bottom;
-			this.btnRestoreHistory.Location = new Point( 3, 166 );
+			this.btnRestoreHistory.Location = new Point( 3, 358 );
 			this.btnRestoreHistory.Name = "btnRestoreHistory";
-			this.btnRestoreHistory.Size = new Size( 414, 29 );
+			this.btnRestoreHistory.Size = new Size( 614, 29 );
 			this.btnRestoreHistory.TabIndex = 1;
 			this.btnRestoreHistory.Text = "選択した配置に復元";
 			this.btnRestoreHistory.UseVisualStyleBackColor = true;
@@ -232,7 +253,7 @@
 			this.grpLog.Dock = DockStyle.Fill;
 			this.grpLog.Location = new Point( 0, 0 );
 			this.grpLog.Name = "grpLog";
-			this.grpLog.Size = new Size( 420, 119 );
+			this.grpLog.Size = new Size( 640, 390 );
 			this.grpLog.TabIndex = 0;
 			this.grpLog.TabStop = false;
 			this.grpLog.Text = "ログ";
@@ -246,17 +267,17 @@
 			this.txtLog.Name = "txtLog";
 			this.txtLog.ReadOnly = true;
 			this.txtLog.ScrollBars = ScrollBars.Vertical;
-			this.txtLog.Size = new Size( 414, 97 );
+			this.txtLog.Size = new Size( 634, 368 );
 			this.txtLog.TabIndex = 0;
 			// 
 			// grpOptions
 			// 
 			this.grpOptions.Controls.Add( this.flpOptions );
-			this.grpOptions.Dock = DockStyle.Top;
-			this.grpOptions.Location = new Point( 0, 131 );
+			this.grpOptions.Dock = DockStyle.Fill;
+			this.grpOptions.Location = new Point( 8, 35 );
 			this.grpOptions.Name = "grpOptions";
-			this.grpOptions.Size = new Size( 420, 92 );
-			this.grpOptions.TabIndex = 2;
+			this.grpOptions.Size = new Size( 876, 65 );
+			this.grpOptions.TabIndex = 1;
 			this.grpOptions.TabStop = false;
 			this.grpOptions.Text = "設定";
 			// 
@@ -272,7 +293,7 @@
 			this.flpOptions.Location = new Point( 3, 19 );
 			this.flpOptions.Name = "flpOptions";
 			this.flpOptions.Padding = new Padding( 4 );
-			this.flpOptions.Size = new Size( 414, 70 );
+			this.flpOptions.Size = new Size( 870, 43 );
 			this.flpOptions.TabIndex = 0;
 			// 
 			// chkWatch
@@ -312,7 +333,7 @@
 			// lblDelay
 			// 
 			this.lblDelay.AutoSize = true;
-			this.lblDelay.Location = new Point( 7, 40 );
+			this.lblDelay.Location = new Point( 396, 11 );
 			this.lblDelay.Margin = new Padding( 3, 7, 0, 0 );
 			this.lblDelay.Name = "lblDelay";
 			this.lblDelay.Size = new Size( 104, 15 );
@@ -321,7 +342,7 @@
 			// 
 			// numDelay
 			// 
-			this.numDelay.Location = new Point( 114, 36 );
+			this.numDelay.Location = new Point( 503, 7 );
 			this.numDelay.Margin = new Padding( 3, 3, 19, 3 );
 			this.numDelay.Maximum = new decimal( new int[] { 120, 0, 0, 0 } );
 			this.numDelay.Name = "numDelay";
@@ -349,10 +370,10 @@
 			this.flpButtons.Controls.Add( this.btnRestore );
 			this.flpButtons.Controls.Add( this.btnBaseline );
 			this.flpButtons.Dock = DockStyle.Top;
-			this.flpButtons.Location = new Point( 0, 96 );
+			this.flpButtons.Location = new Point( 8, 0 );
 			this.flpButtons.Name = "flpButtons";
-			this.flpButtons.Size = new Size( 420, 35 );
-			this.flpButtons.TabIndex = 1;
+			this.flpButtons.Size = new Size( 876, 35 );
+			this.flpButtons.TabIndex = 0;
 			// 
 			// btnSave
 			// 
@@ -398,10 +419,10 @@
 			this.grpStatus.Controls.Add( this.lblMonitor );
 			this.grpStatus.Controls.Add( this.lblSavedCaption );
 			this.grpStatus.Controls.Add( this.lblSaved );
-			this.grpStatus.Dock = DockStyle.Top;
+			this.grpStatus.Dock = DockStyle.Left;
 			this.grpStatus.Location = new Point( 0, 0 );
 			this.grpStatus.Name = "grpStatus";
-			this.grpStatus.Size = new Size( 420, 96 );
+			this.grpStatus.Size = new Size( 380, 100 );
 			this.grpStatus.TabIndex = 0;
 			this.grpStatus.TabStop = false;
 			this.grpStatus.Text = "状態";
@@ -466,66 +487,6 @@
 			this.lblSaved.Size = new Size( 12, 15 );
 			this.lblSaved.TabIndex = 5;
 			this.lblSaved.Text = "-";
-			// 
-			// grpWindows
-			// 
-			this.grpWindows.Controls.Add( this.lvWindows );
-			this.grpWindows.Dock = DockStyle.Fill;
-			this.grpWindows.Location = new Point( 0, 0 );
-			this.grpWindows.Name = "grpWindows";
-			this.grpWindows.Size = new Size( 380, 544 );
-			this.grpWindows.TabIndex = 0;
-			this.grpWindows.TabStop = false;
-			this.grpWindows.Text = "保存済みのウインドウ";
-			// 
-			// lvWindows
-			// 
-			this.lvWindows.Columns.AddRange( new ColumnHeader[] { this.colProcess, this.colTitle, this.colState, this.colPosition, this.colSize, this.colMonitor } );
-			this.lvWindows.Dock = DockStyle.Fill;
-			this.lvWindows.FullRowSelect = true;
-			this.lvWindows.GridLines = true;
-			this.lvWindows.Location = new Point( 3, 19 );
-			this.lvWindows.Name = "lvWindows";
-			this.lvWindows.Size = new Size( 374, 522 );
-			this.lvWindows.SmallImageList = this.imgIcons;
-			this.lvWindows.TabIndex = 0;
-			this.lvWindows.UseCompatibleStateImageBehavior = false;
-			this.lvWindows.View = View.Details;
-			// 
-			// colProcess
-			// 
-			this.colProcess.Text = "プロセス";
-			this.colProcess.Width = 120;
-			// 
-			// colTitle
-			// 
-			this.colTitle.Text = "タイトル";
-			this.colTitle.Width = 300;
-			// 
-			// colState
-			// 
-			this.colState.Text = "状態";
-			// 
-			// colPosition
-			// 
-			this.colPosition.Text = "位置";
-			this.colPosition.Width = 110;
-			// 
-			// colSize
-			// 
-			this.colSize.Text = "サイズ";
-			this.colSize.Width = 90;
-			// 
-			// colMonitor
-			// 
-			this.colMonitor.Text = "モニター";
-			this.colMonitor.Width = 90;
-			// 
-			// imgIcons
-			// 
-			this.imgIcons.ColorDepth = ColorDepth.Depth32Bit;
-			this.imgIcons.ImageSize = new Size( 16, 16 );
-			this.imgIcons.TransparentColor = Color.Transparent;
 			// 
 			// trayIcon
 			// 
@@ -595,28 +556,28 @@
 			// 
 			this.AutoScaleDimensions = new SizeF( 96F, 96F );
 			this.AutoScaleMode = AutoScaleMode.Dpi;
-			this.ClientSize = new Size( 820, 584 );
+			this.ClientSize = new Size( 1280, 620 );
 			this.Controls.Add( this.pnlRoot );
 			this.Controls.Add( this.menuMain );
 			this.Font = new Font( "Yu Gothic UI", 9F );
 			this.MainMenuStrip = this.menuMain;
-			this.MinimumSize = new Size( 600, 420 );
+			this.MinimumSize = new Size( 900, 480 );
 			this.Name = "MainForm";
 			this.StartPosition = FormStartPosition.CenterScreen;
 			this.Text = "MonitorRecall - マルチモニターのウインドウ配置を記憶・復元";
 			this.menuMain.ResumeLayout( false );
 			this.menuMain.PerformLayout();
 			this.pnlRoot.ResumeLayout( false );
-			this.splitWindows.Panel1.ResumeLayout( false );
-			this.splitWindows.Panel1.PerformLayout();
-			this.splitWindows.Panel2.ResumeLayout( false );
-			( (System.ComponentModel.ISupportInitialize)this.splitWindows ).EndInit();
-			this.splitWindows.ResumeLayout( false );
+			this.pnlTop.ResumeLayout( false );
+			this.pnlTopRight.ResumeLayout( false );
+			this.pnlTopRight.PerformLayout();
+			this.grpPreview.ResumeLayout( false );
 			this.splitMain.Panel1.ResumeLayout( false );
 			this.splitMain.Panel2.ResumeLayout( false );
 			( (System.ComponentModel.ISupportInitialize)this.splitMain ).EndInit();
 			this.splitMain.ResumeLayout( false );
 			this.grpHistory.ResumeLayout( false );
+			( (System.ComponentModel.ISupportInitialize)this.picTaskbar ).EndInit();
 			this.grpLog.ResumeLayout( false );
 			this.grpLog.PerformLayout();
 			this.grpOptions.ResumeLayout( false );
@@ -628,7 +589,6 @@
 			this.flpButtons.PerformLayout();
 			this.grpStatus.ResumeLayout( false );
 			this.grpStatus.PerformLayout();
-			this.grpWindows.ResumeLayout( false );
 			this.trayMenu.ResumeLayout( false );
 			this.ResumeLayout( false );
 			this.PerformLayout();
@@ -643,6 +603,9 @@
         private ToolStripSeparator mnuFileSep;
         private ToolStripMenuItem mnuFileExit;
         private Panel pnlRoot;
+        private Panel pnlTop;
+        private Panel pnlTopRight;
+        private GroupBox grpPreview;
         private GroupBox grpStatus;
         private Label lblWatchCaption;
         private Label lblWatch;
@@ -663,19 +626,11 @@
         private NumericUpDown numDelay;
         private CheckBox chkStartup;
         private SplitContainer splitMain;
-        private SplitContainer splitWindows;
         private GroupBox grpHistory;
         private ListBox lstHistory;
+        private PictureBox picTaskbar;
+        private ToolTip tipMain;
         private Button btnRestoreHistory;
-        private GroupBox grpWindows;
-        private ListView lvWindows;
-        private ColumnHeader colProcess;
-        private ColumnHeader colTitle;
-        private ColumnHeader colState;
-        private ColumnHeader colPosition;
-        private ColumnHeader colSize;
-        private ColumnHeader colMonitor;
-        private ImageList imgIcons;
         private GroupBox grpLog;
         private TextBox txtLog;
         private NotifyIcon trayIcon;
