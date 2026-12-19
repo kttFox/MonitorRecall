@@ -6,7 +6,7 @@ using static MonitorRecall.Native;
 namespace MonitorRecall;
 
 public record WindowInfo(long Handle, string Process, string Class, string Title,
-    int ShowCmd, int Left, int Top, int Right, int Bottom, int Flags = 0, string ExePath = "", int TaskbarOrder = -1);
+    int ShowCmd, int Left, int Top, int Right, int Bottom, int Flags = 0, string ExePath = "", int TaskbarOrder = -1, bool Hidden = false);
 
 public record LayoutData(DateTime Saved, string Monitors, List<WindowInfo> Windows);
 
@@ -69,7 +69,8 @@ public static class LayoutManager
             try { using var pr = System.Diagnostics.Process.GetProcessById((int)pid); proc = pr.ProcessName; }
             catch { proc = ""; }
             result.Add(new WindowInfo(h.ToInt64(), proc, ClassName(h), Title(h), p.showCmd,
-                p.rcNormal.Left, p.rcNormal.Top, p.rcNormal.Right, p.rcNormal.Bottom, p.flags, ProcessPath(pid)));
+                p.rcNormal.Left, p.rcNormal.Top, p.rcNormal.Right, p.rcNormal.Bottom, p.flags, ProcessPath(pid),
+                Hidden: !IsWindowVisible(h)));
         }
 
         if (!taskbarOrder) return result;
@@ -104,7 +105,7 @@ public static class LayoutManager
     static bool SamePlacement(LayoutData a, LayoutData b)
     {
         static List<string> Keys(LayoutData d) => d.Windows
-            .Select(w => $"{w.Process}	{w.Class}	{w.ShowCmd}	{w.Left},{w.Top},{w.Right},{w.Bottom}	{w.Flags & WPF_RESTORETOMAXIMIZED}	{w.TaskbarOrder}")
+            .Select(w => $"{w.Process}	{w.Class}	{w.ShowCmd}	{w.Left},{w.Top},{w.Right},{w.Bottom}	{w.Flags & WPF_RESTORETOMAXIMIZED}	{w.TaskbarOrder}	{w.Hidden}")
             .Order(StringComparer.Ordinal).ToList();
         return a.Monitors == b.Monitors && Keys(a).SequenceEqual(Keys(b));
     }
@@ -190,7 +191,7 @@ public static class LayoutManager
             // 自分自身は常に列挙対象外なので引き継がない（古いデータに残っていても消す）
             windows.AddRange(prev.Windows.Where(w => w.Process != OwnProcessName && !windows.Any(c => c.Handle == w.Handle) &&
                 (IsHiddenAlive(w) || (running.Contains(w.Process) && !visibleProcs.Contains(w.Process))))
-                .Select(w => w with { TaskbarOrder = -1 }));
+                .Select(w => w with { TaskbarOrder = -1, Hidden = true }));
         }
 
         // 収集には時間がかかるため、その間にモニター構成が変わってウインドウが集約されていたら
@@ -290,6 +291,9 @@ public static class LayoutManager
         if (pair.saved == null) return false;
         var w = pair.saved;
         var cur = pair.target;
+        // 保存時に非表示（タスクトレイ格納中など）だったものだけを戻す。保存時に表示中だったウインドウが
+        // 一時的に隠れて再表示されただけの場合に、ユーザーが変えたばかりのサイズを古い保存内容で戻さない
+        if (!w.Hidden) return false;
         if (cur.Left == w.Left && cur.Top == w.Top && cur.Right == w.Right && cur.Bottom == w.Bottom) return false;
 
         if (cur.ShowCmd == SW_SHOWMAXIMIZED) ShowWindow(hwnd, SW_RESTORE);
