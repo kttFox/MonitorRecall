@@ -110,7 +110,7 @@ internal static class Taskbar
             foreach (var h in handles)
             {
                 tb.AddTab(h);
-                Thread.Sleep(50);
+                Thread.Sleep(100);
             }
             Marshal.ReleaseComObject(tb);
         }

@@ -186,8 +186,11 @@ public static class LayoutManager
             // 「プロセスは動いているが表示中のウインドウが 1 つもない」ものも引き継ぐ
             var running = System.Diagnostics.Process.GetProcesses().Select(pr => { using (pr) return pr.ProcessName; }).ToHashSet();
             var visibleProcs = windows.Select(c => c.Process).ToHashSet();
-            windows.AddRange(prev.Windows.Where(w => !windows.Any(c => c.Handle == w.Handle) &&
-                (IsHiddenAlive(w) || (running.Contains(w.Process) && !visibleProcs.Contains(w.Process)))));
+            // 並び番号は今回のタスクバーから振り直したものと重複・矛盾するため引き継がない。
+            // 自分自身は常に列挙対象外なので引き継がない（古いデータに残っていても消す）
+            windows.AddRange(prev.Windows.Where(w => w.Process != OwnProcessName && !windows.Any(c => c.Handle == w.Handle) &&
+                (IsHiddenAlive(w) || (running.Contains(w.Process) && !visibleProcs.Contains(w.Process))))
+                .Select(w => w with { TaskbarOrder = -1 }));
         }
 
         // 収集には時間がかかるため、その間にモニター構成が変わってウインドウが集約されていたら
@@ -390,8 +393,26 @@ public static class LayoutManager
 
         // タスクバーボタンを保存時の並び順で登録し直す（順序不明のものは後ろへ）
         if (reorderTaskbar && placed.Any(x => x.order >= 0))
-            Taskbar.Reorder(placed.OrderBy(x => x.order < 0).ThenBy(x => x.order).ThenBy(x => x.index).Select(x => x.h).ToList());
+        {
+            var wanted = placed.OrderBy(x => x.order < 0).ThenBy(x => x.order).ThenBy(x => x.index).Select(x => x.h).ToList();
+            // Explorer は非同期に処理するため順序が入れ替わることがある。結果を確かめ、ずれていればやり直す
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                Taskbar.Reorder(wanted);
+                Thread.Sleep(300);
+                if (TaskbarOrderMatches(wanted)) break;
+            }
+        }
 
         return (count, data.Windows.Count);
+    }
+
+    /// <summary>指定ウインドウのタスクバー上の相対順序が指定どおりか（並びを読めないものは無視）</summary>
+    static bool TaskbarOrderMatches(IList<IntPtr> wanted)
+    {
+        var order = Taskbar.Order(wanted.Select(Title).ToList());
+        var known = Enumerable.Range(0, wanted.Count).Where(i => order[i] >= 0).ToList();
+        if (known.Count == 0) return true;   // 読めなければ確かめようがない
+        return known.SequenceEqual(known.OrderBy(i => order[i]));
     }
 }
