@@ -6,7 +6,8 @@ using static MonitorRecall.Native;
 namespace MonitorRecall;
 
 public record WindowInfo(long Handle, string Process, string Class, string Title,
-    int ShowCmd, int Left, int Top, int Right, int Bottom, int Flags = 0, string ExePath = "", int TaskbarOrder = -1, bool Hidden = false);
+    int ShowCmd, int Left, int Top, int Right, int Bottom, int Flags = 0, string ExePath = "", int TaskbarOrder = -1, bool Hidden = false,
+    uint Pid = 0);
 
 public record LayoutData(DateTime Saved, string Monitors, List<WindowInfo> Windows);
 
@@ -50,6 +51,26 @@ public static class LayoutManager
         return true;
     }
 
+    /// <summary>ウインドウの現在の配置。取得できなければ null</summary>
+    static WindowInfo? Describe(IntPtr h)
+    {
+        var p = new WINDOWPLACEMENT { length = Marshal.SizeOf<WINDOWPLACEMENT>() };
+        if (!GetWindowPlacement(h, ref p)) return null;
+        GetWindowThreadProcessId(h, out uint pid);
+        string proc;
+        try { using var pr = Process.GetProcessById((int)pid); proc = pr.ProcessName; }
+        catch { proc = ""; }
+        return new WindowInfo(h.ToInt64(), proc, ClassName(h), Title(h), p.showCmd,
+            p.rcNormal.Left, p.rcNormal.Top, p.rcNormal.Right, p.rcNormal.Bottom, p.flags, ProcessPath(pid),
+            Hidden: !IsWindowVisible(h), Pid: pid);
+    }
+
+    static IntPtr MonitorOf(WindowInfo w)
+    {
+        var r = new RECT { Left = w.Left, Top = w.Top, Right = w.Right, Bottom = w.Bottom };
+        return MonitorFromRect(ref r, 2 /*MONITOR_DEFAULTTONEAREST*/);
+    }
+
     public static List<WindowInfo> Capture(bool taskbarOrder = true)
     {
         var handles = new List<IntPtr>();
@@ -62,15 +83,7 @@ public static class LayoutManager
         var result = new List<WindowInfo>();
         foreach (var h in handles)
         {
-            var p = new WINDOWPLACEMENT { length = Marshal.SizeOf<WINDOWPLACEMENT>() };
-            if (!GetWindowPlacement(h, ref p)) continue;
-            GetWindowThreadProcessId(h, out uint pid);
-            string proc;
-            try { using var pr = System.Diagnostics.Process.GetProcessById((int)pid); proc = pr.ProcessName; }
-            catch { proc = ""; }
-            result.Add(new WindowInfo(h.ToInt64(), proc, ClassName(h), Title(h), p.showCmd,
-                p.rcNormal.Left, p.rcNormal.Top, p.rcNormal.Right, p.rcNormal.Bottom, p.flags, ProcessPath(pid),
-                Hidden: !IsWindowVisible(h)));
+            if (Describe(h) is { } w) result.Add(w);
         }
 
         if (!taskbarOrder) return result;
@@ -99,13 +112,13 @@ public static class LayoutManager
     }
 
     /// <summary>
-    /// 配置が同じかどうか。タイトルやハンドルは配置ではないので比較しない
-    /// （タイトルはブラウザなどで頻繁に変わり、そのたびに履歴が増えてしまう）
+    /// 保存内容を書き換える必要がないかどうか。タイトルはブラウザなどで頻繁に変わるため比較しない。
+    /// ハンドルとプロセス ID は、復元時に同じウインドウかを見分けるので最新に保つ
     /// </summary>
     static bool SamePlacement(LayoutData a, LayoutData b)
     {
         static List<string> Keys(LayoutData d) => d.Windows
-            .Select(w => $"{w.Process}	{w.Class}	{w.ShowCmd}	{w.Left},{w.Top},{w.Right},{w.Bottom}	{w.Flags & WPF_RESTORETOMAXIMIZED}	{w.TaskbarOrder}	{w.Hidden}")
+            .Select(w => $"{w.Handle}	{w.Pid}	{w.Process}	{w.Class}	{w.ShowCmd}	{w.Left},{w.Top},{w.Right},{w.Bottom}	{w.Flags & WPF_RESTORETOMAXIMIZED}	{w.TaskbarOrder}	{w.Hidden}")
             .Order(StringComparer.Ordinal).ToList();
         return a.Monitors == b.Monitors && Keys(a).SequenceEqual(Keys(b));
     }
@@ -247,10 +260,13 @@ public static class LayoutManager
         !IsWindowVisible(h) && IsIconic(h) && (GetWindowLong(h, -16 /*GWL_STYLE*/) & 0xC00000 /*WS_CAPTION*/) == 0xC00000;
 
     /// <summary>保存時のウインドウが今も存在し、非表示（タスクトレイ格納中など）か</summary>
-    static bool IsHiddenAlive(WindowInfo w)
+    static bool IsHiddenAlive(WindowInfo w) => IsAlive(w) && !IsWindowVisible(new IntPtr(w.Handle));
+
+    /// <summary>保存時のウインドウが今も存在するか</summary>
+    static bool IsAlive(WindowInfo w)
     {
         var h = new IntPtr(w.Handle);
-        if (!IsWindow(h) || IsWindowVisible(h)) return false;
+        if (!IsWindow(h) || ClassName(h) != w.Class) return false;
         GetWindowThreadProcessId(h, out uint pid);
         // ハンドルが別プロセスに再利用されていないか確認
         if (w.ExePath.Length > 0) return string.Equals(ProcessPath(pid), w.ExePath, StringComparison.OrdinalIgnoreCase);
@@ -258,43 +274,52 @@ public static class LayoutManager
         catch { return false; }
     }
 
-    /// <summary>保存データと現在のウインドウを対応付ける（保存エントリ → 対象ウインドウ）</summary>
-    static List<(WindowInfo saved, WindowInfo target)> Match(LayoutData data, List<WindowInfo> current)
+    /// <summary>
+    /// 保存データと現在のウインドウを対応付ける（対応するものがなければ target は null）。
+    /// 確実なものから順に全体を割り当て、他の保存エントリの本来のウインドウを横取りしないようにする
+    /// </summary>
+    static List<(WindowInfo saved, WindowInfo? target)> Match(LayoutData data, List<WindowInfo> current)
     {
         var used = new HashSet<long>();
-        var result = new List<(WindowInfo, WindowInfo)>();
-        foreach (var w in data.Windows)
+        var targets = new WindowInfo?[data.Windows.Count];
+        void Assign(Func<WindowInfo, bool> eligible, Func<WindowInfo, WindowInfo, bool> same)
         {
-            // 1) 同じハンドル  2) プロセス+クラス+タイトル  3) プロセス+クラス
-            var target =
-                current.FirstOrDefault(c => !used.Contains(c.Handle) && c.Handle == w.Handle && c.Process == w.Process)
-                ?? current.FirstOrDefault(c => !used.Contains(c.Handle) && c.Process == w.Process && c.Class == w.Class && c.Title == w.Title)
-                ?? current.FirstOrDefault(c => !used.Contains(c.Handle) && c.Process == w.Process && c.Class == w.Class);
-            if (target == null) continue;
-            used.Add(target.Handle);
-            result.Add((w, target));
+            for (int i = 0; i < targets.Length; i++)
+            {
+                var w = data.Windows[i];
+                if (targets[i] != null || !eligible(w)) continue;
+                targets[i] = current.FirstOrDefault(c => !used.Contains(c.Handle) && c.Process == w.Process && c.Class == w.Class && same(w, c));
+                if (targets[i] is { } t) used.Add(t.Handle);
+            }
         }
-        return result;
+
+        // 1) 同じウインドウ
+        Assign(_ => true, (w, c) => c.Handle == w.Handle);
+        // 本来のウインドウが今もある（トレイ格納中・別の仮想デスクトップなど）なら、別のウインドウには割り当てない
+        var gone = data.Windows.Where(w => !IsAlive(w)).ToHashSet();
+        // 2) 開き直されたウインドウ（タイトルが同じ）
+        Assign(gone.Contains, (w, c) => c.Title == w.Title);
+        // 3) アプリごと起動し直されたウインドウ（タイトルが変わっていてもよい）。保存時と同じプロセスの
+        //    ものは、サブ画面など別のウインドウなので対象にしない
+        Assign(gone.Contains, (w, c) => c.Pid != w.Pid);
+        return data.Windows.Select((w, i) => (w, targets[i])).ToList();
     }
 
     /// <summary>
-    /// 新たに表示されたウインドウ（タスクトレイからの再表示など）を保存位置へ戻す。
-    /// 既に表示中のウインドウに対応する保存エントリは使わない
+    /// タスクトレイなどから再表示されたウインドウが、保存時と別のモニターに出ていたら保存位置へ戻す。
+    /// 新しく開かれたウインドウと取り違えないよう、保存時と同じウインドウ（ハンドル）だけを対象にする
     /// </summary>
     public static bool RestoreOne(string path, IntPtr hwnd)
     {
         LayoutData? data;
         try { data = Load(path); } catch { return false; }
-        if (data == null) return false;
 
-        var pair = Match(data, Capture(taskbarOrder: false)).FirstOrDefault(m => m.target.Handle == hwnd.ToInt64());
-        if (pair.saved == null) return false;
-        var w = pair.saved;
-        var cur = pair.target;
         // 保存時に非表示（タスクトレイ格納中など）だったものだけを戻す。保存時に表示中だったウインドウが
         // 一時的に隠れて再表示されただけの場合に、ユーザーが変えたばかりのサイズを古い保存内容で戻さない
-        if (!w.Hidden) return false;
-        if (cur.Left == w.Left && cur.Top == w.Top && cur.Right == w.Right && cur.Bottom == w.Bottom) return false;
+        var w = data?.Windows.FirstOrDefault(x => x.Handle == hwnd.ToInt64() && x.Hidden);
+        if (w == null || Describe(hwnd) is not { } cur || cur.Process != w.Process || cur.Class != w.Class) return false;
+        // 同じモニターに出ているなら、アプリやユーザーが決めた位置・サイズを尊重する
+        if (MonitorOf(cur) == MonitorOf(w)) return false;
 
         if (cur.ShowCmd == SW_SHOWMAXIMIZED) ShowWindow(hwnd, SW_RESTORE);
         var p = new WINDOWPLACEMENT
@@ -326,17 +351,11 @@ public static class LayoutManager
         // 自分自身は対象外（古い保存データに含まれていても動かさない）
         data = data with { Windows = data.Windows.Where(w => w.Process != OwnProcessName).ToList() };
         var current = Capture(taskbarOrder: reorderTaskbar);
-        var used = new HashSet<long>();
         var placed = new List<(IntPtr h, int order, int index)>();
         int count = 0;
 
-        foreach (var w in data.Windows)
+        foreach (var (w, target) in Match(data, current))
         {
-            // 1) 同じハンドル  2) プロセス+クラス+タイトル  3) プロセス+クラス
-            var target =
-                current.FirstOrDefault(c => !used.Contains(c.Handle) && c.Handle == w.Handle && c.Process == w.Process)
-                ?? current.FirstOrDefault(c => !used.Contains(c.Handle) && c.Process == w.Process && c.Class == w.Class && c.Title == w.Title)
-                ?? current.FirstOrDefault(c => !used.Contains(c.Handle) && c.Process == w.Process && c.Class == w.Class);
             if (target == null)
             {
                 // トレイに格納中のウインドウは非表示のまま位置だけ戻し、再表示時に正しい位置へ出す
@@ -353,7 +372,6 @@ public static class LayoutManager
                 }
                 continue;
             }
-            used.Add(target.Handle);
 
             var h = new IntPtr(target.Handle);
             if (!IsWindowVisible(h))
