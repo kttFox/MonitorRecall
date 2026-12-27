@@ -87,7 +87,7 @@ public static class LayoutManager
         }
 
         if (!taskbarOrder) return result;
-        var order = Taskbar.Order(result.Select(w => w.Title).ToList());
+        var order = Taskbar.Order(result.Select(w => (new IntPtr(w.Handle), w.Title)).ToList());
         return result.Select((w, i) => w with { TaskbarOrder = order[i] }).ToList();
     }
 
@@ -432,7 +432,7 @@ public static class LayoutManager
     /// <summary>指定ウインドウのタスクバー上の相対順序が指定どおりか（並びを読めないものは無視）</summary>
     static bool TaskbarOrderMatches(IList<IntPtr> wanted)
     {
-        var order = Taskbar.Order(wanted.Select(Title).ToList());
+        var order = Taskbar.Order(wanted.Select(h => (h, Title(h))).ToList());
         var known = Enumerable.Range(0, wanted.Count).Where(i => order[i] >= 0).ToList();
         if (known.Count == 0) return true;   // 読めなければ確かめようがない
         return known.SequenceEqual(known.OrderBy(i => order[i]));

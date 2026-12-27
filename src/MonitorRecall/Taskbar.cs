@@ -6,10 +6,10 @@ namespace MonitorRecall;
 /// <summary>タスクバーボタンの並び順の取得と並べ替え</summary>
 internal static class Taskbar
 {
-    /// <summary>全タスクバー（メイン＋セカンダリ）のボタン名を左から順に返す。取得できなければ空</summary>
-    public static List<string> ButtonNames()
+    /// <summary>全タスクバー（メイン＋セカンダリ）のボタンの名前と矩形を左から順に返す。取得できなければ空</summary>
+    static List<(string Name, Rectangle Rect)> Buttons()
     {
-        var names = new List<string>();
+        var result = new List<(string Name, Rectangle Rect)>();
         try
         {
             var trays = AutomationElement.RootElement.FindAll(TreeScope.Children, new OrCondition(
@@ -25,30 +25,50 @@ internal static class Taskbar
                     // Windows 11: XAML のタスクバーボタン
                     : tray.FindAll(TreeScope.Descendants,
                         new PropertyCondition(AutomationElement.ClassNameProperty, "Taskbar.TaskListButtonAutomationPeer"));
-                foreach (AutomationElement b in buttons) names.Add(b.Current.Name);
+                foreach (AutomationElement b in buttons)
+                {
+                    var r = b.Current.BoundingRectangle;
+                    result.Add((b.Current.Name, r.IsEmpty ? Rectangle.Empty
+                        : new Rectangle((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height)));
+                }
             }
         }
-        catch { names.Clear(); }
-        return names;
+        catch { result.Clear(); }
+        return result;
     }
 
-    /// <summary>ボタン名とウインドウタイトルを突き合わせ、ウインドウごとの並び順（不明は -1）を返す</summary>
-    public static int[] Order(IReadOnlyList<string> titles)
+    /// <summary>ボタンとウインドウを突き合わせ、ウインドウごとの並び順（不明は -1）を返す</summary>
+    public static int[] Order(IReadOnlyList<(IntPtr Handle, string Title)> windows)
     {
-        var order = Enumerable.Repeat(-1, titles.Count).ToArray();
-        var names = ButtonNames();
-        var used = new bool[names.Count];
+        var order = Enumerable.Repeat(-1, windows.Count).ToArray();
+        var buttons = Buttons();
+        var used = new bool[buttons.Count];
+        bool NameMatches(int button, string title) => buttons[button].Name == title ||
+            buttons[button].Name.StartsWith(title + " - ", StringComparison.Ordinal);
+
+        // 同じ名前のフォルダなどはボタン名では区別できないため、まずボタンの位置で対応させる。
+        // ボタンのないウインドウには無関係な矩形が返るので、名前も合うものに限る
+        for (int i = 0; i < windows.Count; i++)
+        {
+            if (!Native.GetWindowMinimizeRect(windows[i].Handle, out var r)) continue;
+            var center = new Point((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
+            int j = buttons.FindIndex(b => b.Rect.Contains(center));
+            if (j < 0 || used[j] || !NameMatches(j, windows[i].Title)) continue;
+            used[j] = true;
+            order[i] = j;
+        }
+
+        // 位置で決まらなかったものは名前で対応させる。
         // ボタン名は「タイトル - 1 個の実行中ウィンドウ」のように後ろに付くことがある。
         // 「MonitorRecall」が「MonitorRecall - MainForm.cs …」を横取りしないよう、
         // 長いタイトルから順に、候補のうち最も短いボタン名と対応させる
-        foreach (int i in Enumerable.Range(0, titles.Count).OrderByDescending(i => titles[i].Length))
+        foreach (int i in Enumerable.Range(0, windows.Count).Where(i => order[i] < 0).OrderByDescending(i => windows[i].Title.Length))
         {
             int best = -1;
-            for (int j = 0; j < names.Count; j++)
+            for (int j = 0; j < buttons.Count; j++)
             {
-                if (used[j]) continue;
-                if (names[j] != titles[i] && !names[j].StartsWith(titles[i] + " - ", StringComparison.Ordinal)) continue;
-                if (best < 0 || names[j].Length < names[best].Length) best = j;
+                if (used[j] || !NameMatches(j, windows[i].Title)) continue;
+                if (best < 0 || buttons[j].Name.Length < buttons[best].Name.Length) best = j;
             }
             if (best >= 0) { used[best] = true; order[i] = best; }
         }
